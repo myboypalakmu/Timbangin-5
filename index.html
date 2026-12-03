@@ -2818,3 +2818,35 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
   </script>
 </body>
 </html>
+// 1. Letakkan URL Apps Script kamu di sini (ganti dengan link /exec milikmu)
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycb.../exec";
+
+// 2. Fungsi untuk mengambil data dari Google Sheets saat halaman dibuka
+async function muatJadwalDariSheets() {
+  try {
+    const response = await fetch(`${APPS_SCRIPT_URL}?t=${new Date().getTime()}`);
+    const dataJadwal = await response.json();
+    console.log("Jadwal dimuat:", dataJadwal);
+    
+    // Masukkan dataJadwal ke fungsi render kalender web kamu di sini
+  } catch (error) {
+    console.error("Gagal memuat jadwal:", error);
+  }
+}
+
+// Panggil saat halaman dimuat
+muatJadwalDariSheets();
+
+// 3. Letakkan kode ini di dalam fungsi saat tombol "+ Tambah Agenda" diklik
+async function kirimAgendaBaruKeSheets(tanggal, judul, kategori, catatan) {
+  try {
+    await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify({ date: tanggal, title: judul, category: kategori, notes: catatan }),
+      headers: { "Content-Type": "text/plain;charset=utf-8" }
+    });
+    console.alert("Berhasil disimpan ke Google Sheets!");
+  } catch (err) {
+    console.error("Gagal kirim:", err);
+  }
+}
