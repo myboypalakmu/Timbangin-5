@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Timbangin — Less Overthinking, More Thoughtful Choices.</title>
 
-  <!-- Google Fonts: Quicksand & Nunito -->
+  <!-- Google Fonts: Montserrat -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -17,8 +17,8 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Nunito', 'sans-serif'],
-            display: ['Quicksand', 'sans-serif']
+            sans: ['Montserrat', 'sans-serif'],
+            display: ['Montserrat', 'sans-serif']
           },
           colors: {
             cream: '#FFFDF7',
@@ -54,16 +54,19 @@
       --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      font-family: 'Montserrat', sans-serif;
+    }
     body {
-      font-family: 'Nunito', sans-serif;
+      font-family: 'Montserrat', sans-serif;
       background-color: var(--bg-cream);
       color: var(--ink);
       overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
     }
-    h1, h2, h3, h4, .font-display {
-      font-family: 'Quicksand', sans-serif;
+    h1, h2, h3, h4, .font-display, button, input, select, textarea {
+      font-family: 'Montserrat', sans-serif;
     }
 
     /* Ambient Gemoy Pastel Blobs */
@@ -394,7 +397,7 @@
               <p id="ctxTensions" class="font-semibold text-ink"></p>
             </div>
           </div>
-          <div id="ctxCalendarNote" class="hidden px-3.5 py-2.5 rounded-2xl bg-[#FFF7F0] border border-[#FFDAC1] text-xs font-bold text-[#7A4522]"></div>
+          <div id="ctxCalendarNote" class="hidden px-4 py-3 rounded-2xl bg-[#FFF0F3] border-2 border-[#FFB5C2] text-xs font-extrabold text-[#842D41] flex flex-col gap-1"></div>
           <div id="ctxClarifyingWrap" class="flex flex-col gap-2">
             <div class="text-xs font-extrabold text-[#353D6E]">Pertanyaan Klarifikasi Opsional (Jawab jika ingin memperdalam analisis Tiko):</div>
             <div id="ctxClarifyingList" class="flex flex-col gap-2"></div>
@@ -984,9 +987,12 @@ StorageAdapter = {
        JAVASCRIPT: MODULAR ARCHITECTURE (window.TimbanginModules)
   ====================================================== -->
   <script>
+    // 1. Letakkan URL Apps Script kamu di sini (ganti dengan link /exec milikmu jika ingin langsung aktif)
+    const APPS_SCRIPT_URL = ""; // Contoh: "https://script.google.com/macros/s/AKfycb.../exec"
+
     window.TIMBANGIN_CONFIG = window.TIMBANGIN_CONFIG || {
       aiEndpoint: "",
-      calendarEndpoint: ""
+      calendarEndpoint: APPS_SCRIPT_URL
     };
 
     /* =====================================================================
@@ -1221,12 +1227,55 @@ StorageAdapter = {
         throw new Error("AI endpoint unavailable");
       }
 
+      function getNearTermCalendarAlerts(calendarEvents = [], deadlineStr = "") {
+        const parseDate = (iso) => {
+          if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+          const [y, m, d] = iso.split("-").map(Number);
+          return new Date(y, m - 1, d);
+        };
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const deadlineDate = parseDate(deadlineStr);
+        const dayMs = 24 * 60 * 60 * 1000;
+
+        const alerts = [];
+        (calendarEvents || []).forEach((ev) => {
+          const evDate = parseDate(ev.date);
+          if (!evDate) return;
+
+          const diffFromToday = Math.round((evDate - today) / dayMs);
+          const diffBeforeDeadline = deadlineDate ? Math.round((deadlineDate - evDate) / dayMs) : null;
+
+          const inTodayWindow = diffFromToday >= 1 && diffFromToday <= 3;
+          const inDeadlineWindow = diffBeforeDeadline !== null && diffBeforeDeadline >= 1 && diffBeforeDeadline <= 3;
+
+          if (inTodayWindow || inDeadlineWindow) {
+            const label = inTodayWindow
+              ? `H-${diffFromToday} dari hari ini (${ev.date})`
+              : `H-${diffBeforeDeadline} sebelum tenggat dilema (${ev.date})`;
+            alerts.push({
+              ...ev,
+              diffFromToday,
+              diffBeforeDeadline,
+              windowLabel: label,
+              summaryText: `${ev.title} — ${label}${ev.time ? ` pukul ${ev.time}` : ""}`
+            });
+          }
+        });
+
+        alerts.sort((a, b) => a.date.localeCompare(b.date));
+        return alerts;
+      }
+
       function localAnalyzeDilemma(input, calendarEvents = []) {
         const text = `${input.title || ""} ${input.description || ""}`.toLowerCase();
         const isCouncil = /(vice president|student council|osis|ketua|wakil|leadership|organisasi|mpk)/.test(text);
         const isExam = /(olympiad|olimpiade|ielts|biology|biologi|exam|ujian|ulangan|utbk|snbt|belajar)/.test(text);
         const isMoney = /(buy|beli|headphones|headphone|laptop|save|nabung|money|uang|budget|mahal|gadget)/.test(text);
         const isSocial = /(hangout|nongkrong|party|friends|teman|late|malam|begadang|rest|tidur|istirahat)/.test(text);
+
+        const nearTermAlerts = getNearTermCalendarAlerts(calendarEvents, input.deadline);
+        const hasNearTerm = nearTermAlerts.length > 0;
 
         let pros = [], cons = [], suggestedPriorities = [], tensions = "", clarifying = [];
 
@@ -1294,13 +1343,41 @@ StorageAdapter = {
           ];
         }
 
-        const upcomingConflicts = (calendarEvents || []).slice(0, 2).map((e) => `${e.title} (${e.date})`);
+        // Otomatis sesuaikan Pros & Cons jika ada jadwal kalender dalam 1–3 hari
+        if (hasNearTerm) {
+          if (!suggestedPriorities.includes("time")) suggestedPriorities.push("time");
+          nearTermAlerts.forEach((ev) => {
+            const isAcademicOrDeadline = ev.category === "Exam" || ev.category === "Deadline";
+            if (ev.category === "Personal") {
+              pros.unshift({
+                text: `[Kalender ${ev.windowLabel}] Kamu punya jadwal "${ev.title}" — memilih opsi yang lebih ringan memberimu ruang recharge sesuai rencana.`,
+                priorityId: "wellbeing",
+                importance: 4,
+                impact: 4,
+                likelihood: 5
+              });
+            } else {
+              cons.unshift({
+                text: `[Peringatan Kalender ${ev.windowLabel}] Ada agenda "${ev.title}" dalam 1–3 hari yang berisiko terganggu energi maupun fokusnya jika memilih "${input.optionALabel || "Pilihan A"}".`,
+                priorityId: isAcademicOrDeadline ? "academic" : "time",
+                importance: 5,
+                impact: 5,
+                likelihood: 5
+              });
+            }
+          });
+          tensions += ` Selain itu, ada ${nearTermAlerts.length} agenda penting di kalendermu dalam rentang 1–3 hari.`;
+          clarifying.unshift(`Dengan adanya "${nearTermAlerts[0].title}" (${nearTermAlerts[0].windowLabel}), bagaimana cara menjaga energimu tetap aman?`);
+        }
+
+        const upcomingConflicts = nearTermAlerts.map((e) => e.summaryText);
 
         return {
-          source: "Context-Aware NLP",
+          source: hasNearTerm ? "Context-Aware NLP + Kalender (H-1..3)" : "Context-Aware NLP",
           mainDecision: input.title || "Menimbang dilema yang sedang dihadapi",
           optionsSummary: `${input.optionALabel || "Pilihan A"} vs. ${input.optionBLabel || "Pilihan B"} (serta kemungkinan opsi jalan tengah)`,
           keyTensions: tensions,
+          calendarAlerts1to3: nearTermAlerts,
           calendarConflicts: upcomingConflicts,
           clarifyingQuestions: clarifying,
           suggestedPriorities,
@@ -1311,13 +1388,15 @@ StorageAdapter = {
 
       async function analyzeDilemma(dilemmaInput, calendarContext = []) {
         if (config.mode === "local") return localAnalyzeDilemma(dilemmaInput, calendarContext);
+        const nearTermAlerts = getNearTermCalendarAlerts(calendarContext, dilemmaInput.deadline);
         try {
           const prompt = `Kamu adalah Tiko, asisten pengambil keputusan yang hangat dan reflektif untuk remaja Indonesia.
 Analisis dilema berikut dalam Bahasa Indonesia yang natural dan ramah remaja:
 Judul: "${dilemmaInput.title}"
 Konteks: "${dilemmaInput.description}"
 Opsi A: "${dilemmaInput.optionALabel}", Opsi B: "${dilemmaInput.optionBLabel}"
-Agenda kalender terdekat: ${(calendarContext || []).map((e) => `${e.title} (${e.date})`).join("; ") || "Tidak ada"}
+Peringatan agenda kalender dalam 1-3 hari ke depan / menjelang deadline: ${nearTermAlerts.map((e) => e.summaryText).join("; ") || "Tidak ada"}
+Instruksi khusus jadwal: Jika ada agenda kalender dalam 1-3 hari di atas, WAJIB masukkan dampaknya ke dalam daftar Pros atau Cons secara spesifik (cantumkan nama agenda & H-berapa) agar pengguna mempertimbangkan benturan waktu/energi.
 
 Kembalikan JSON dengan field:
 - mainDecision (1 kalimat ringkas)
@@ -1365,8 +1444,9 @@ Kembalikan JSON dengan field:
           const aiRes = await callGeminiJSON(prompt, schema);
           return {
             ...aiRes,
-            source: "Gemini AI",
-            calendarConflicts: (calendarContext || []).slice(0, 2).map((e) => `${e.title} (${e.date})`)
+            source: nearTermAlerts.length > 0 ? "Gemini AI + Kalender (H-1..3)" : "Gemini AI",
+            calendarAlerts1to3: nearTermAlerts,
+            calendarConflicts: nearTermAlerts.map((e) => e.summaryText)
           };
         } catch {
           return localAnalyzeDilemma(dilemmaInput, calendarContext);
@@ -1484,10 +1564,21 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
         if (config.devState === "error") throw new Error("Layanan Google Sheets Calendar API sedang tidak dapat dijangkau.");
         if (config.devState === "empty") return [];
         if (config.baseUrl) {
-          const res = await fetch(`${config.baseUrl}?startDate=${startDate || ""}&endDate=${endDate || ""}`);
+          const sep = config.baseUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${config.baseUrl}${sep}t=${Date.now()}&startDate=${startDate || ""}&endDate=${endDate || ""}`);
           if (!res.ok) throw new Error("Gagal mengambil data dari Calendar API.");
-          const data = await res.json();
-          return data.events || [];
+          const dataJadwal = await res.json();
+          const list = Array.isArray(dataJadwal) ? dataJadwal : (dataJadwal.events || []);
+          return list
+            .map((e, idx) => ({
+              id: e.id || `sheet_${idx}_${e.date || ""}`,
+              title: e.title || "",
+              date: e.date || "",
+              time: e.time || "15:00",
+              category: e.category || "Personal",
+              notes: e.notes || ""
+            }))
+            .filter((e) => (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate));
         }
         return mockEvents.filter((e) => (!startDate || e.date >= startDate) && (!endDate || e.date <= endDate));
       }
@@ -1496,7 +1587,20 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
         if (!config.permissions.canWrite) throw new Error("Kalender sedang dalam mode Read-Only.");
         const created = { ...event, id: `ev_${Date.now()}` };
         if (config.baseUrl) {
-          await fetch(config.baseUrl, { method: "POST", body: JSON.stringify({ action: "create", event: created }) });
+          await fetch(config.baseUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "create",
+              id: created.id,
+              date: created.date,
+              time: created.time,
+              title: created.title,
+              category: created.category,
+              notes: created.notes,
+              event: created
+            })
+          });
         } else {
           mockEvents.push(created);
         }
@@ -1506,7 +1610,11 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
       async function updateEvent(id, patch) {
         if (!config.permissions.canWrite) throw new Error("Kalender sedang dalam mode Read-Only.");
         if (config.baseUrl) {
-          await fetch(config.baseUrl, { method: "POST", body: JSON.stringify({ action: "update", id, patch }) });
+          await fetch(config.baseUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "update", id, ...patch, patch })
+          });
         } else {
           mockEvents = mockEvents.map((e) => (e.id === id ? { ...e, ...patch } : e));
         }
@@ -1516,7 +1624,11 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
       async function deleteEvent(id) {
         if (!config.permissions.canWrite) throw new Error("Kalender sedang dalam mode Read-Only.");
         if (config.baseUrl) {
-          await fetch(config.baseUrl, { method: "POST", body: JSON.stringify({ action: "delete", id }) });
+          await fetch(config.baseUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "delete", id })
+          });
         } else {
           mockEvents = mockEvents.filter((e) => e.id !== id);
         }
@@ -1647,7 +1759,7 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
       {
         name: "Unsure", emoji: "🫧",
         influence: "Merasa belum yakin adalah bagian alami dari proses mengambil keputusan yang matang.",
-        questions: ["Hal apa yang membuat kedua opsi sama-sama menarik atau berat bagimu?", "Mungkinkah ada opsi jalan tengah untuk mengurangi keraguan ini?"]
+        questions: ["Hal apa yang membuat kedua opsi sama-sama menarik atau berat bagimu?", "Mungkah ada opsi jalan tengah untuk mengurangi keraguan ini?"]
       }
     ];
 
@@ -2559,7 +2671,8 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
 
       const calNote = document.getElementById("ctxCalendarNote");
       if (res.calendarConflicts && res.calendarConflicts.length > 0) {
-        calNote.textContent = `📅 Info Jadwal Kalender: Ada agenda terdekat (${res.calendarConflicts.join(", ")}).`;
+        calNote.innerHTML = `<div>⚠️ Peringatan Jadwal 1–3 Hari Terdekat (Otomatis Disesuaikan ke Pros & Cons):</div>
+          <ul class="list-disc pl-4 font-bold text-ink">${res.calendarConflicts.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
         calNote.classList.remove("hidden");
       } else {
         calNote.classList.add("hidden");
@@ -2580,7 +2693,12 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
 
       renderProsCons();
       renderPriorities();
-      setTiko("excited", "Pros, Cons, dan Personal Priorities khusus situasimu sudah siap! Lanjut ke Langkah 2 untuk meninjau & mengeditnya.");
+      if (res.calendarConflicts && res.calendarConflicts.length > 0) {
+        setTiko("curious", `⚠️ Peringatan H-1 s.d. H-3! Aku menemukan ${res.calendarConflicts.length} agenda kalender dalam 1–3 hari dan sudah menambahkannya ke pertimbangan Pros & Cons.`);
+        showToast(`⚠️ Peringatan 1–3 Hari: ${res.calendarConflicts[0]}`);
+      } else {
+        setTiko("excited", "Pros, Cons, dan Personal Priorities khusus situasimu sudah siap! Lanjut ke Langkah 2 untuk meninjau & mengeditnya.");
+      }
       btn.disabled = false;
       btn.textContent = "✨ Analisis Konteks bersama Tiko";
     });
@@ -2808,45 +2926,41 @@ understanding, standsOut, emotionalReflection, personalPriorities, overlooking, 
     /* ---------------------------------------------------------------------
        INIT
     --------------------------------------------------------------------- */
+    async function checkProactiveCalendarAlerts() {
+      try {
+        const events = await CalendarService.fetchEvents();
+        const parseDate = (iso) => {
+          if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+          const [y, m, d] = iso.split("-").map(Number);
+          return new Date(y, m - 1, d);
+        };
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const dayMs = 24 * 60 * 60 * 1000;
+        const near = (events || []).filter((ev) => {
+          const d = parseDate(ev.date);
+          if (!d) return false;
+          const diff = Math.round((d - today) / dayMs);
+          return diff >= 1 && diff <= 3;
+        });
+        if (near.length > 0) {
+          setTiko("curious", `⏰ Peringatan 1–3 Hari: Kamu punya ${near.length} agenda dekat di kalender (${near[0].title} pada ${near[0].date}). Klik "Analisis Konteks bersama Tiko" agar otomatis masuk ke Pros & Cons!`);
+        }
+      } catch {}
+    }
+
     window.addEventListener("DOMContentLoaded", () => {
+      if (window.TIMBANGIN_CONFIG.calendarEndpoint) {
+        document.getElementById("calEndpointInput").value = window.TIMBANGIN_CONFIG.calendarEndpoint;
+        document.getElementById("drawerCalStatus").textContent = "Terhubung (External API)";
+      }
       renderPriorities();
       renderProsCons();
       renderEmotions();
       renderReflectionsAndGoals();
       goToStep(1);
+      checkProactiveCalendarAlerts();
     });
   </script>
 </body>
 </html>
-// 1. Letakkan URL Apps Script kamu di sini (ganti dengan link /exec milikmu)
-const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycb.../exec";
-
-// 2. Fungsi untuk mengambil data dari Google Sheets saat halaman dibuka
-async function muatJadwalDariSheets() {
-  try {
-    const response = await fetch(`${APPS_SCRIPT_URL}?t=${new Date().getTime()}`);
-    const dataJadwal = await response.json();
-    console.log("Jadwal dimuat:", dataJadwal);
-    
-    // Masukkan dataJadwal ke fungsi render kalender web kamu di sini
-  } catch (error) {
-    console.error("Gagal memuat jadwal:", error);
-  }
-}
-
-// Panggil saat halaman dimuat
-muatJadwalDariSheets();
-
-// 3. Letakkan kode ini di dalam fungsi saat tombol "+ Tambah Agenda" diklik
-async function kirimAgendaBaruKeSheets(tanggal, judul, kategori, catatan) {
-  try {
-    await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      body: JSON.stringify({ date: tanggal, title: judul, category: kategori, notes: catatan }),
-      headers: { "Content-Type": "text/plain;charset=utf-8" }
-    });
-    console.alert("Berhasil disimpan ke Google Sheets!");
-  } catch (err) {
-    console.error("Gagal kirim:", err);
-  }
-}
